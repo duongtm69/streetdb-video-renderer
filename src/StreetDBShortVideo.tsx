@@ -2,6 +2,7 @@ import React from "react";
 import {
   AbsoluteFill,
   Audio,
+  Img,
   interpolate,
   spring,
   staticFile,
@@ -20,6 +21,123 @@ import {
 import { COLORS, FONTS, TRANSITION_FRAMES } from "./tokens";
 import type { RenderScene, StreetDBShortVideoProps } from "./types";
 
+/**
+ * Shared locked lower editorial card (y: 1052..1520) — mathematically isolated
+ * BELOW the photo zone (y: 168..1028) and ABOVE the subtitle bar (y: 1592..1808).
+ * Guarantees zero overlap and zero text cutting across images on every frame.
+ */
+const LowerArchiveCard: React.FC<{
+  kicker: string;
+  headline: string;
+  body?: string;
+  badge?: string | null;
+  fadeIn: number;
+  slideUp: number;
+}> = ({ kicker, headline, body, badge, fadeIn, slideUp }) => (
+  <div
+    style={{
+      position: "absolute",
+      top: 1052,
+      left: 52,
+      right: 52,
+      height: 468,
+      overflow: "hidden",
+      boxSizing: "border-box",
+      opacity: fadeIn,
+      transform: `translateY(${slideUp}px)`,
+      backgroundColor: COLORS.surface,
+      border: `1px solid ${COLORS.accentBorder}`,
+      borderLeft: `8px solid ${COLORS.accent}`,
+      borderRadius: 20,
+      padding: "32px 36px",
+      display: "flex",
+      flexDirection: "column",
+      justifyContent: "center",
+    }}
+  >
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 16,
+        marginBottom: 14,
+      }}
+    >
+      <div
+        style={{
+          fontFamily: FONTS.mono,
+          fontSize: 20,
+          fontWeight: 700,
+          color: COLORS.accent,
+          letterSpacing: "0.14em",
+          textTransform: "uppercase",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {kicker}
+      </div>
+      {badge ? (
+        <div
+          style={{
+            backgroundColor: COLORS.accentDim,
+            border: `1px solid ${COLORS.accentBorder}`,
+            color: COLORS.accent,
+            fontFamily: FONTS.mono,
+            fontSize: 17,
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+            padding: "6px 14px",
+            borderRadius: 8,
+            whiteSpace: "nowrap",
+            flexShrink: 0,
+          }}
+        >
+          {badge}
+        </div>
+      ) : null}
+    </div>
+
+    <div
+      style={{
+        fontFamily: FONTS.display,
+        fontSize: 48,
+        lineHeight: 1.12,
+        fontWeight: 700,
+        color: COLORS.ink,
+        letterSpacing: "-0.02em",
+        display: "-webkit-box",
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: "vertical",
+        overflow: "hidden",
+      }}
+    >
+      {headline}
+    </div>
+
+    {body ? (
+      <div
+        style={{
+          marginTop: 18,
+          fontFamily: FONTS.sans,
+          fontSize: 27,
+          lineHeight: 1.4,
+          color: COLORS.muted,
+          display: "-webkit-box",
+          WebkitLineClamp: 4,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+        }}
+      >
+        {body}
+      </div>
+    ) : null}
+  </div>
+);
+
 const SceneContent: React.FC<{
   scene: RenderScene;
   totalScenes: number;
@@ -32,7 +150,7 @@ const SceneContent: React.FC<{
     fps,
     config: { damping: 18, stiffness: 120 },
   });
-  const slideUp = interpolate(reveal, [0, 1], [34, 0]);
+  const slideUp = interpolate(reveal, [0, 1], [28, 0]);
   const fadeIn = interpolate(reveal, [0, 1], [0, 1]);
 
   return (
@@ -49,6 +167,7 @@ const SceneContent: React.FC<{
         />
       ) : null}
 
+      {/* HOOK: Full-bleed portrait opener with text strictly locked in lower safe band (y: 1180..1536) */}
       {scene.layout === "hook" && (
         <AbsoluteFill>
           <KenBurnsPhoto
@@ -60,29 +179,34 @@ const SceneContent: React.FC<{
             style={{
               position: "absolute",
               inset: 0,
-              background: `linear-gradient(180deg, ${COLORS.scrimTop} 0%, ${COLORS.scrimMid} 36%, rgba(10,10,10,0.86) 72%, ${COLORS.scrimBottom} 100%)`,
+              background:
+                "linear-gradient(180deg, rgba(10,10,10,0.72) 0%, rgba(10,10,10,0.08) 20%, rgba(10,10,10,0.08) 54%, rgba(10,10,10,0.92) 74%, rgba(10,10,10,0.98) 100%)",
             }}
           />
           <div
             style={{
               position: "absolute",
-              left: 56,
-              right: 56,
-              bottom: 390,
+              left: 52,
+              right: 52,
+              top: 1180,
+              height: 356,
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "flex-end",
               opacity: fadeIn,
               transform: `translateY(${slideUp}px)`,
             }}
           >
             <div
               style={{
-                display: "inline-block",
                 fontFamily: FONTS.mono,
-                fontSize: 22,
+                fontSize: 21,
                 fontWeight: 700,
                 letterSpacing: "0.14em",
                 color: COLORS.accent,
                 textTransform: "uppercase",
-                marginBottom: 18,
+                marginBottom: 14,
               }}
             >
               {scene.kicker}
@@ -90,17 +214,21 @@ const SceneContent: React.FC<{
             <div
               style={{
                 borderLeft: `8px solid ${COLORS.accent}`,
-                paddingLeft: 28,
+                paddingLeft: 26,
               }}
             >
               <div
                 style={{
                   fontFamily: FONTS.display,
-                  fontSize: 76,
-                  lineHeight: 1.04,
+                  fontSize: 72,
+                  lineHeight: 1.05,
                   fontWeight: 700,
                   color: COLORS.ink,
                   letterSpacing: "-0.03em",
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
                 }}
               >
                 {scene.headline}
@@ -108,12 +236,16 @@ const SceneContent: React.FC<{
               {scene.body ? (
                 <div
                   style={{
-                    marginTop: 22,
+                    marginTop: 16,
                     fontFamily: FONTS.sans,
-                    fontSize: 32,
-                    lineHeight: 1.4,
+                    fontSize: 30,
+                    lineHeight: 1.36,
                     color: COLORS.muted,
                     fontWeight: 500,
+                    display: "-webkit-box",
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: "vertical",
+                    overflow: "hidden",
                   }}
                 >
                   {scene.body}
@@ -124,20 +256,21 @@ const SceneContent: React.FC<{
         </AbsoluteFill>
       )}
 
-      {scene.layout === "fact" && (
+      {/* FACT & PROFILE: Unobstructed top photo frame (y: 168..1028) + locked lower card (y: 1052..1520) */}
+      {(scene.layout === "fact" || scene.layout === "profile") && (
         <AbsoluteFill>
           <ArchiveGridBackground />
-          {/* Top media frame */}
           <div
             style={{
               position: "absolute",
-              top: 164,
-              left: 56,
-              right: 56,
-              height: 820,
+              top: 168,
+              left: 52,
+              right: 52,
+              height: 860,
               borderRadius: 20,
               overflow: "hidden",
               border: `1px solid ${COLORS.border}`,
+              backgroundColor: COLORS.surface,
             }}
           >
             <KenBurnsPhoto
@@ -145,192 +278,42 @@ const SceneContent: React.FC<{
               motion={scene.motion}
               durationInFrames={scene.durationInFrames}
             />
-            {scene.highlightBadge ? (
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: 24,
-                  left: 24,
-                  backgroundColor: COLORS.accent,
-                  color: COLORS.bg,
-                  fontFamily: FONTS.mono,
-                  fontWeight: 700,
-                  fontSize: 22,
-                  padding: "10px 20px",
-                  borderRadius: 8,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                }}
-              >
-                {scene.highlightBadge}
-              </div>
-            ) : null}
           </div>
 
-          {/* Bottom verified fact card */}
-          <div
-            style={{
-              position: "absolute",
-              top: 1020,
-              left: 56,
-              right: 56,
-              opacity: fadeIn,
-              transform: `translateY(${slideUp}px)`,
-              backgroundColor: COLORS.surface,
-              border: `1px solid ${COLORS.accentBorder}`,
-              borderRadius: 20,
-              padding: "34px 36px",
-            }}
-          >
-            <div
-              style={{
-                fontFamily: FONTS.mono,
-                fontSize: 20,
-                fontWeight: 700,
-                color: COLORS.accent,
-                letterSpacing: "0.14em",
-                textTransform: "uppercase",
-                marginBottom: 14,
-              }}
-            >
-              {scene.kicker}
-            </div>
-            <div
-              style={{
-                fontFamily: FONTS.display,
-                fontSize: 52,
-                lineHeight: 1.12,
-                fontWeight: 700,
-                color: COLORS.ink,
-                letterSpacing: "-0.02em",
-              }}
-            >
-              {scene.headline}
-            </div>
-            {scene.body ? (
-              <div
-                style={{
-                  marginTop: 16,
-                  fontFamily: FONTS.sans,
-                  fontSize: 28,
-                  lineHeight: 1.42,
-                  color: COLORS.muted,
-                }}
-              >
-                {scene.body}
-              </div>
-            ) : null}
-          </div>
+          <LowerArchiveCard
+            kicker={scene.kicker}
+            headline={scene.headline}
+            body={scene.body}
+            badge={scene.highlightBadge}
+            fadeIn={fadeIn}
+            slideUp={slideUp}
+          />
         </AbsoluteFill>
       )}
 
-      {scene.layout === "profile" && (
-        <AbsoluteFill>
-          <KenBurnsPhoto
-            src={scene.imageSrc}
-            motion={scene.motion}
-            durationInFrames={scene.durationInFrames}
-          />
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: `linear-gradient(180deg, rgba(10,10,10,0.82) 0%, rgba(10,10,10,0.22) 32%, rgba(10,10,10,0.88) 70%, ${COLORS.scrimBottom} 100%)`,
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              left: 56,
-              right: 56,
-              bottom: 390,
-              opacity: fadeIn,
-              transform: `translateY(${slideUp}px)`,
-            }}
-          >
-            {scene.highlightBadge ? (
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 10,
-                  backgroundColor: COLORS.accentDim,
-                  border: `1px solid ${COLORS.accentBorder}`,
-                  color: COLORS.accent,
-                  fontFamily: FONTS.mono,
-                  fontSize: 21,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  padding: "10px 18px",
-                  borderRadius: 8,
-                  marginBottom: 18,
-                }}
-              >
-                <span>{scene.highlightBadge}</span>
-              </div>
-            ) : null}
-            <div
-              style={{
-                fontFamily: FONTS.mono,
-                fontSize: 20,
-                color: COLORS.muted,
-                letterSpacing: "0.14em",
-                textTransform: "uppercase",
-                marginBottom: 10,
-              }}
-            >
-              {scene.kicker}
-            </div>
-            <div
-              style={{
-                fontFamily: FONTS.display,
-                fontSize: 58,
-                lineHeight: 1.1,
-                fontWeight: 700,
-                color: COLORS.ink,
-                letterSpacing: "-0.02em",
-              }}
-            >
-              {scene.headline}
-            </div>
-            {scene.body ? (
-              <div
-                style={{
-                  marginTop: 18,
-                  fontFamily: FONTS.sans,
-                  fontSize: 30,
-                  lineHeight: 1.42,
-                  color: COLORS.muted,
-                }}
-              >
-                {scene.body}
-              </div>
-            ) : null}
-          </div>
-        </AbsoluteFill>
-      )}
-
+      {/* SPLIT: Side-by-side 2-column photo gallery (y: 168..1028) + locked lower card (y: 1052..1520) — ZERO text cutting across photos */}
       {scene.layout === "split" && (
         <AbsoluteFill>
           <ArchiveGridBackground />
           <div
             style={{
               position: "absolute",
-              top: 164,
-              left: 56,
-              right: 56,
-              display: "flex",
-              flexDirection: "column",
-              gap: 24,
+              top: 168,
+              left: 52,
+              right: 52,
+              height: 860,
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 18,
             }}
           >
             <div
               style={{
-                height: 520,
-                borderRadius: 18,
+                height: "100%",
+                borderRadius: 20,
                 overflow: "hidden",
                 border: `1px solid ${COLORS.border}`,
+                backgroundColor: COLORS.surface,
               }}
             >
               <KenBurnsPhoto
@@ -339,85 +322,62 @@ const SceneContent: React.FC<{
                 durationInFrames={scene.durationInFrames}
               />
             </div>
-
             <div
               style={{
-                backgroundColor: COLORS.surface,
-                border: `1px solid ${COLORS.accentBorder}`,
-                borderRadius: 16,
-                padding: "24px 30px",
-                opacity: fadeIn,
-                transform: `translateY(${slideUp}px)`,
-              }}
-            >
-              <div
-                style={{
-                  fontFamily: FONTS.mono,
-                  fontSize: 19,
-                  color: COLORS.accent,
-                  letterSpacing: "0.12em",
-                  textTransform: "uppercase",
-                  marginBottom: 8,
-                }}
-              >
-                {scene.kicker}
-              </div>
-              <div
-                style={{
-                  fontFamily: FONTS.display,
-                  fontSize: 44,
-                  lineHeight: 1.14,
-                  fontWeight: 700,
-                  color: COLORS.ink,
-                }}
-              >
-                {scene.headline}
-              </div>
-            </div>
-
-            <div
-              style={{
-                height: 520,
-                borderRadius: 18,
+                height: "100%",
+                borderRadius: 20,
                 overflow: "hidden",
                 border: `1px solid ${COLORS.border}`,
+                backgroundColor: COLORS.surface,
               }}
             >
               <KenBurnsPhoto
                 src={scene.secondaryImageSrc || scene.imageSrc}
-                motion="pan-right"
+                motion="zoom-out"
                 durationInFrames={scene.durationInFrames}
               />
             </div>
           </div>
+
+          <LowerArchiveCard
+            kicker={scene.kicker}
+            headline={scene.headline}
+            body={scene.body}
+            badge={scene.highlightBadge}
+            fadeIn={fadeIn}
+            slideUp={slideUp}
+          />
         </AbsoluteFill>
       )}
 
+      {/* OUTRO: Centered Official StreetDB Logo + Exact Canonical Profile URL */}
       {scene.layout === "outro" && (
         <AbsoluteFill>
           <KenBurnsPhoto
             src={scene.imageSrc}
             motion="zoom-out"
             durationInFrames={scene.durationInFrames}
-            style={{ opacity: 0.25 }}
+            style={{ opacity: 0.16 }}
           />
           <div
             style={{
               position: "absolute",
               inset: 0,
               background:
-                "radial-gradient(circle at 50% 35%, rgba(185, 255, 75, 0.14) 0%, rgba(10, 10, 10, 0.96) 65%)",
+                "radial-gradient(circle at 50% 38%, rgba(185, 255, 75, 0.14) 0%, rgba(10, 10, 10, 0.96) 65%)",
             }}
           />
           <div
             style={{
               position: "absolute",
-              inset: 0,
+              top: 260,
+              bottom: 360,
+              left: 64,
+              right: 64,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              padding: "0 72px 240px",
               textAlign: "center",
               opacity: fadeIn,
               transform: `translateY(${slideUp}px)`,
@@ -427,30 +387,37 @@ const SceneContent: React.FC<{
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 14,
-                backgroundColor: COLORS.accent,
-                color: COLORS.bg,
-                fontFamily: FONTS.display,
-                fontWeight: 700,
-                fontSize: 34,
-                letterSpacing: "0.1em",
-                padding: "16px 32px",
-                borderRadius: 10,
+                gap: 18,
+                backgroundColor: "rgba(10, 10, 10, 0.88)",
+                border: `1.5px solid ${COLORS.accentBorder}`,
+                padding: "22px 42px",
+                borderRadius: 16,
                 marginBottom: 42,
               }}
             >
-              <span>STREETDB VIETNAM</span>
-              {props.verified ? <VerifiedBadgeSvg size={28} /> : null}
+              <Img
+                src={staticFile("logo.png")}
+                style={{
+                  height: 76,
+                  width: "auto",
+                  objectFit: "contain",
+                }}
+              />
+              {props.verified ? <VerifiedBadgeSvg size={32} /> : null}
             </div>
 
             <div
               style={{
                 fontFamily: FONTS.display,
-                fontSize: 68,
+                fontSize: 64,
                 lineHeight: 1.08,
                 fontWeight: 700,
                 color: COLORS.ink,
                 letterSpacing: "-0.03em",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
               }}
             >
               {scene.headline}
@@ -458,10 +425,10 @@ const SceneContent: React.FC<{
 
             <div
               style={{
-                marginTop: 28,
+                marginTop: 24,
                 fontFamily: FONTS.sans,
-                fontSize: 32,
-                lineHeight: 1.45,
+                fontSize: 30,
+                lineHeight: 1.42,
                 color: COLORS.muted,
                 maxWidth: 820,
               }}
@@ -471,16 +438,18 @@ const SceneContent: React.FC<{
 
             <div
               style={{
-                marginTop: 48,
+                marginTop: 42,
                 border: `2px solid ${COLORS.accent}`,
                 backgroundColor: COLORS.accentDim,
                 color: COLORS.accent,
                 fontFamily: FONTS.mono,
-                fontSize: 28,
+                fontSize: 27,
                 fontWeight: 700,
-                letterSpacing: "0.06em",
-                padding: "18px 36px",
+                letterSpacing: "0.04em",
+                padding: "18px 34px",
                 borderRadius: 12,
+                maxWidth: "100%",
+                wordBreak: "break-word",
               }}
             >
               {props.publicUrlDisplay}

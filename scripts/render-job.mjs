@@ -71,12 +71,47 @@ function cleanMultilineText(value, maxLen = 2000) {
   return `${cleaned.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…`;
 }
 
-function splitSentences(text) {
-  return String(text || "")
-    .replace(/\r\n?/g, " ")
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 20);
+function extractCompleteSentences(text) {
+  const paragraphs = String(text || "")
+    .replace(/\r\n?/g, "\n")
+    .split(/\n+/)
+    .map((p) => p.replace(EMOJI_REGEX, "").replace(/\s+/g, " ").trim())
+    .filter((p) => p.length >= 24 && /[.!?]$/.test(p));
+
+  const sentences = [];
+  for (const para of paragraphs) {
+    const parts = para.split(/(?<=[.!?])\s+/);
+    for (const part of parts) {
+      const clean = part.trim();
+      if (clean.length >= 22 && !clean.endsWith("…") && !clean.endsWith("...")) {
+        sentences.push(clean);
+      }
+    }
+  }
+  return sentences;
+}
+
+function fitSpokenText(text, maxChars = 115) {
+  const clean = String(text || "")
+    .replace(EMOJI_REGEX, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, maxChars);
+  // Prefer ending at a punctuation or comma so TTS never cuts mid-word
+  const punctIdx = Math.max(
+    slice.lastIndexOf("."),
+    slice.lastIndexOf("!"),
+    slice.lastIndexOf("?"),
+    slice.lastIndexOf(","),
+    slice.lastIndexOf(";"),
+  );
+  if (punctIdx >= Math.floor(maxChars * 0.55)) {
+    return slice.slice(0, punctIdx).trim() + ".";
+  }
+  const spaceIdx = slice.lastIndexOf(" ");
+  const cut = spaceIdx > 30 ? slice.slice(0, spaceIdx) : slice;
+  return cut.replace(/[,;:\-–—]+$/, "").trim() + ".";
 }
 
 // ─── Storyboard Zod Schema (Matches StreetDB API callback contract) ──────────
@@ -157,163 +192,123 @@ function buildDeterministicStoryboard(source) {
   const isEn = source.locale === "en";
   const displayName = cleanOverlayText(
     isEn ? source.nameEn || source.name : source.name,
-    90,
+    80,
   );
   const label = cleanOverlayText(
     isEn ? source.entityLabelEn : source.entityLabelVi,
     36,
   );
-  const city = cleanOverlayText(source.city || "Việt Nam", 36);
-  const shortDesc = cleanOverlayText(source.shortDescription || displayName, 200);
-  const longSentences = splitSentences(
-    cleanOverlayText(source.longDescription || "", 1500),
-  );
+  const city = source.city ? cleanOverlayText(source.city, 36) : null;
+  const shortSentences = extractCompleteSentences(source.shortDescription || "");
+  const longSentences = extractCompleteSentences(source.longDescription || "");
+  const allSentences = Array.from(new Set([...shortSentences, ...longSentences]));
+
   const facts = Array.isArray(source.verifiedFacts) ? source.verifiedFacts : [];
-  const fact0 = facts[0];
-  const fact1 = facts[1];
+  // Prioritize most informative real entity facts (role, crew, award, timeline, identity)
+  const roleFact = facts.find(
+    (f) => /vai trò|role|discipline|thể loại|format|category|chuyên mục/i.test(f.label),
+  );
+  const otherFacts = facts.filter((f) => f !== roleFact);
+  const factA = otherFacts[0] || roleFact || null;
+  const factB = otherFacts[1] || otherFacts[0] || null;
+
   const mediaCount = Math.max(1, (source.media || []).length);
   const pickIdx = (i) => i % mediaCount;
+  const canonicalDisplay = String(source.publicUrl || "https://streetdb.vn")
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+
+  const introSentence = fitSpokenText(
+    allSentences[0] ||
+      (isEn
+        ? `${displayName}, ${label}${city ? ` from ${city}` : ""}.`
+        : `${displayName}, ${label.toLowerCase()}${city ? ` tại ${city}` : ""}.`),
+    115,
+  );
+
+  const factASentence = fitSpokenText(
+    allSentences[1] ||
+      (factA ? `${factA.label}: ${factA.value}.` : introSentence),
+    115,
+  );
+
+  const factBSentence = fitSpokenText(
+    allSentences[2] ||
+      (factB && factB !== factA
+        ? `${factB.label}: ${factB.value}.`
+        : allSentences[1] || `${displayName}${city ? ` — ${city}` : ""}.`),
+    115,
+  );
 
   const scenes = [
     {
       id: "scene-1",
       layout: "hook",
-      kicker: `${label.toUpperCase()} · STREETDB ARCHIVE`,
+      kicker: `${label.toUpperCase()}${city ? ` · ${city.toUpperCase()}` : ""}`,
       headline: displayName,
       body: cleanOverlayText(
-        source.city ? `${label} · ${city}` : label,
-        110,
+        roleFact?.value || (city ? `${label} · ${city}` : label),
+        96,
       ),
-      voiceover: cleanOverlayText(
-        isEn
-          ? `${displayName}, documented in the StreetDB Vietnam archive. ${shortDesc}`
-          : `${displayName}, hồ sơ ${label.toLowerCase()} trên StreetDB Vietnam. ${shortDesc}`,
-        220,
-      ),
-      subtitle: cleanOverlayText(
-        isEn
-          ? `${displayName} — ${shortDesc}`
-          : `${displayName} — ${shortDesc}`,
-        140,
-      ),
+      voiceover: introSentence,
+      subtitle: cleanOverlayText(introSentence, 125),
       mediaIndex: pickIdx(0),
-      durationSec: 6.5,
+      durationSec: 4.5,
       highlightBadge: source.verified ? "VERIFIED" : label.toUpperCase(),
       motion: "zoom-in",
     },
     {
       id: "scene-2",
       layout: "fact",
-      kicker: isEn ? "VERIFIED ARCHIVE FACT" : "DỮ LIỆU XÁC THỰC",
-      headline: cleanOverlayText(
-        fact0
-          ? `${fact0.label}: ${fact0.value}`
-          : isEn
-            ? `Inside the story of ${displayName}`
-            : `Dấu ấn của ${displayName}`,
-        84,
-      ),
-      body: cleanOverlayText(longSentences[0] || shortDesc, 160),
-      voiceover: cleanOverlayText(
-        fact0
-          ? isEn
-            ? `${fact0.label}: ${fact0.value}. ${longSentences[0] || ""}`
-            : `${fact0.label}: ${fact0.value}. ${longSentences[0] || ""}`
-          : longSentences[0] || shortDesc,
-        220,
-      ),
-      subtitle: cleanOverlayText(
-        fact0 ? `${fact0.label}: ${fact0.value}` : longSentences[0] || shortDesc,
-        140,
-      ),
+      kicker: cleanOverlayText(
+        factA?.label || (isEn ? "VERIFIED PROFILE" : "THÔNG TIN HỒ SƠ"),
+        44,
+      ).toUpperCase(),
+      headline: cleanOverlayText(factA?.value || displayName, 76),
+      body: cleanOverlayText(factASentence, 130),
+      voiceover: factASentence,
+      subtitle: cleanOverlayText(factASentence, 125),
       mediaIndex: pickIdx(1),
-      durationSec: 6.5,
-      highlightBadge: cleanOverlayText(fact0?.value || city, 40),
+      durationSec: 5.0,
+      highlightBadge: cleanOverlayText(
+        roleFact?.value || factA?.label || label,
+        40,
+      ),
       motion: "pan-left",
     },
     {
       id: "scene-3",
-      layout: "profile",
-      kicker: isEn ? "CULTURAL FOOTPRINT" : "HỒ SƠ VĂN HOÁ ĐƯỜNG PHỐ",
+      layout: mediaCount >= 3 ? "split" : "profile",
+      kicker: cleanOverlayText(
+        factB?.label || (isEn ? "HIGHLIGHTS" : "DẤU ẤN"),
+        44,
+      ).toUpperCase(),
       headline: cleanOverlayText(
-        fact1 ? fact1.value : displayName,
-        84,
+        factB && factB !== factA ? factB.value : displayName,
+        76,
       ),
-      body: cleanOverlayText(
-        fact1
-          ? fact1.label
-          : longSentences[1] ||
-              (isEn
-                ? "Documented by the Vietnam street culture community."
-                : "Được cộng đồng văn hoá đường phố Việt Nam lưu trữ và đối chiếu."),
-        160,
-      ),
-      voiceover: cleanOverlayText(
-        longSentences[1] ||
-          (fact1
-            ? `${fact1.label}: ${fact1.value}.`
-            : isEn
-              ? `Every milestone of ${displayName} is archived transparently on StreetDB Vietnam.`
-              : `Mọi dấu mốc của ${displayName} được cộng đồng lưu trữ minh bạch trên StreetDB Vietnam.`),
-        220,
-      ),
-      subtitle: cleanOverlayText(
-        fact1
-          ? `${fact1.label}: ${fact1.value}`
-          : longSentences[1] || shortDesc,
-        140,
-      ),
+      body: cleanOverlayText(factBSentence, 130),
+      voiceover: factBSentence,
+      subtitle: cleanOverlayText(factBSentence, 125),
       mediaIndex: pickIdx(2),
-      durationSec: 6.0,
-      highlightBadge: cleanOverlayText(
-        source.verified ? "STREETDB VERIFIED" : city,
-        40,
-      ),
+      durationSec: 5.0,
+      highlightBadge: city ? cleanOverlayText(city, 36) : null,
       motion: "zoom-out",
     },
     {
       id: "scene-4",
-      layout: mediaCount >= 2 ? "split" : "profile",
-      kicker: isEn ? "ARCHIVE GALLERY" : "TƯ LIỆU HÌNH ẢNH",
-      headline: cleanOverlayText(
-        isEn ? `Visual archive: ${displayName}` : `Tư liệu hình ảnh ${displayName}`,
-        78,
-      ),
-      body: cleanOverlayText(longSentences[2] || shortDesc, 150),
-      voiceover: cleanOverlayText(
-        longSentences[2] ||
-          (isEn
-            ? `Explore full credits, timeline, and community records for ${displayName} on StreetDB.`
-            : `Khám phá đầy đủ credits, dòng thời gian và tư liệu về ${displayName} tại StreetDB.`),
-        220,
-      ),
-      subtitle: cleanOverlayText(
-        isEn
-          ? `Full credits, timeline & community records on StreetDB.`
-          : `Xem đầy đủ credits, dòng thời gian và tư liệu tại StreetDB.`,
-        140,
-      ),
-      mediaIndex: pickIdx(3),
-      durationSec: 6.0,
-      highlightBadge: cleanOverlayText(city, 40),
-      motion: "pan-right",
-    },
-    {
-      id: "scene-5",
       layout: "outro",
-      kicker: "STREETDB VIETNAM",
+      kicker: label.toUpperCase(),
       headline: displayName,
       body: isEn
-        ? "Explore the full verified profile and contribute to Vietnam's street culture archive."
-        : "Xem hồ sơ đầy đủ và cùng đóng góp tư liệu văn hoá đường phố Việt Nam.",
+        ? `Full profile & credits on ${canonicalDisplay}`
+        : `Xem đầy đủ hồ sơ & tư liệu tại ${canonicalDisplay}`,
       voiceover: isEn
-        ? `Visit streetdb.vn to explore the full profile of ${displayName}.`
-        : `Truy cập streetdb.vn để xem hồ sơ đầy đủ của ${displayName} ngay hôm nay.`,
-      subtitle: isEn
-        ? `Full archive profile at streetdb.vn`
-        : `Xem hồ sơ đầy đủ tại streetdb.vn`,
+        ? `Explore the full profile of ${displayName} on StreetDB.`
+        : `Xem đầy đủ hồ sơ của ${displayName} tại StreetDB.`,
+      subtitle: canonicalDisplay,
       mediaIndex: pickIdx(0),
-      durationSec: 5.0,
+      durationSec: 3.5,
       highlightBadge: null,
       motion: "zoom-out",
     },
@@ -322,7 +317,7 @@ function buildDeterministicStoryboard(source) {
   return {
     title: displayName,
     hook: scenes[0].headline,
-    cta: isEn ? "Explore on streetdb.vn" : "Xem hồ sơ tại streetdb.vn",
+    cta: canonicalDisplay,
     locale: isEn ? "en" : "vi",
     musicMood: "boombap-lofi",
     scenes,
@@ -343,19 +338,18 @@ async function generateGroundedStoryboard(source) {
 
   const prompt = `You are the Creative Director for StreetDB Vietnam ("Vietnam Street Culture Archive" — documenting Vietnamese Hip-Hop, Street Dance, Street Sports, Local Streetwear Brands, Events, Works, and Cultural Spots).
 
-Create a sharp, punchy 5-scene vertical 9:16 short video storyboard (~28–38 seconds total) in STRICT JSON using ONLY the grounded database facts below.
+Create a sharp, fast-paced 4-scene vertical 9:16 short video storyboard (~18–24 seconds total) in STRICT JSON using ONLY the grounded database facts below.
 
 CRITICAL RULES:
 1. STRICT GROUNDING: NEVER invent dates, awards, crew names, song titles, venues, or claims that are NOT in SOURCE JSON.
 2. ZERO EMOJIS: Never include raw Unicode emojis in any field (headlines, kickers, voiceover, subtitles, or captions).
-3. LANGUAGE: Write all fields in ${isEn ? "natural, punchy English" : "natural, authentic Vietnamese (street-culture editorial tone, respectful and factual)"}.
-4. VOICEOVER PACING: Each scene voiceover must be 14–26 words (~4.5–7.5 seconds spoken). Keep subtitle crisp (<= 130 chars).
-5. LAYOUT ORDER:
+3. LANGUAGE: Write all fields in ${isEn ? "natural, punchy English" : "natural, authentic Vietnamese (street-culture editorial tone, concise and factual)"}.
+4. TIGHT VOICEOVER PACING: Each scene voiceover MUST be strictly 10–18 words (~3.5–5.5 seconds spoken). Keep subtitle crisp (<= 115 chars).
+5. LAYOUT ORDER (EXACTLY 4 SCENES):
    - Scene 1: "hook"
    - Scene 2: "fact"
-   - Scene 3: "profile"
-   - Scene 4: "${mediaCount >= 2 ? "split" : "profile"}"
-   - Scene 5: "outro"
+   - Scene 3: "${mediaCount >= 3 ? "split" : "profile"}"
+   - Scene 4: "outro" (must cite exact source.publicUrl without https://)
 6. MEDIA INDEX: mediaIndex must be an integer between 0 and ${mediaCount - 1}.
 
 SOURCE JSON:
@@ -616,22 +610,34 @@ async function synthesizeWithGoogleCloudTts(text, locale, outBasePath) {
 }
 
 function synthesizeWithGtts(text, locale, outBasePath) {
-  const filePath = `${outBasePath}.mp3`;
+  const rawPath = `${outBasePath}.raw.mp3`;
+  const fastPath = `${outBasePath}.mp3`;
   const pyCode = [
     "import sys",
     "from gtts import gTTS",
     "tts = gTTS(text=sys.argv[1], lang=sys.argv[2], slow=False)",
     "tts.save(sys.argv[3])",
   ].join("; ");
-  const res = spawnSync("python3", ["-c", pyCode, text, locale, filePath], {
+  const res = spawnSync("python3", ["-c", pyCode, text, locale, rawPath], {
     encoding: "utf8",
   });
-  if (res.status !== 0 || !fs.existsSync(filePath)) {
+  if (res.status !== 0 || !fs.existsSync(rawPath)) {
     throw new Error(`gTTS failed: ${(res.stderr || "").slice(0, 180)}`);
   }
+  // Speed up sluggish gTTS cadence by 1.18x for punchy Shorts/Reels pacing
+  const ff = spawnSync("ffmpeg", [
+    "-y",
+    "-i",
+    rawPath,
+    "-filter:a",
+    "atempo=1.18",
+    "-vn",
+    fastPath,
+  ]);
+  const finalPath = ff.status === 0 && fs.existsSync(fastPath) ? fastPath : rawPath;
   return {
-    filePath,
-    durationSec: probeAudioDurationSec(filePath),
+    filePath: finalPath,
+    durationSec: probeAudioDurationSec(finalPath),
     provider: "gtts-fallback",
   };
 }
@@ -862,8 +868,8 @@ async function main() {
 
       const audioRel = `runtime/${path.basename(tts.filePath)}`;
       const durationInFrames = Math.min(
-        450,
-        Math.max(105, Math.ceil((tts.durationSec + 0.8) * FPS)),
+        240,
+        Math.max(85, Math.ceil((tts.durationSec + 0.4) * FPS)),
       );
       s.durationSec = Number((durationInFrames / FPS).toFixed(2));
 
@@ -912,7 +918,9 @@ async function main() {
       ),
       cityLabel: source.city ? cleanOverlayText(source.city, 36) : null,
       verified: Boolean(source.verified),
-      publicUrlDisplay: `streetdb.vn/${source.slug}`,
+      publicUrlDisplay: String(source.publicUrl || "https://streetdb.vn")
+        .replace(/^https?:\/\//i, "")
+        .replace(/\/+$/, ""),
       ambientAudioSrc: "runtime/ambient.wav",
       scenes: renderScenes,
     };

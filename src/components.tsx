@@ -66,29 +66,33 @@ export const TopArchiveHeader: React.FC<{
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <div
           style={{
-            backgroundColor: COLORS.accent,
-            color: COLORS.bg,
-            fontFamily: FONTS.display,
-            fontWeight: 700,
-            fontSize: 22,
-            letterSpacing: "0.08em",
-            padding: "8px 16px",
-            borderRadius: 6,
-            textTransform: "uppercase",
+            backgroundColor: "rgba(10, 10, 10, 0.84)",
+            border: `1px solid ${COLORS.border}`,
+            padding: "10px 18px",
+            borderRadius: 10,
+            display: "flex",
+            alignItems: "center",
           }}
         >
-          STREETDB
+          <Img
+            src={staticFile("logo.png")}
+            style={{
+              height: 36,
+              width: "auto",
+              objectFit: "contain",
+            }}
+          />
         </div>
         <div
           style={{
-            backgroundColor: "rgba(10, 10, 10, 0.72)",
+            backgroundColor: "rgba(10, 10, 10, 0.78)",
             border: `1px solid ${COLORS.border}`,
             color: COLORS.ink,
             fontFamily: FONTS.mono,
             fontSize: 18,
             letterSpacing: "0.08em",
-            padding: "8px 16px",
-            borderRadius: 6,
+            padding: "10px 16px",
+            borderRadius: 10,
             textTransform: "uppercase",
             display: "flex",
             alignItems: "center",
@@ -187,6 +191,7 @@ export const KenBurnsPhoto: React.FC<{
           width: "100%",
           height: "100%",
           objectFit: "cover",
+          objectPosition: "center 20%",
           transform: `scale(${scale}) translate3d(${tx}px, 0, 0)`,
         }}
       />
@@ -217,48 +222,60 @@ export const SubtitleBar: React.FC<{
         left: 52,
         right: 52,
         bottom: 112,
+        height: 216,
         zIndex: 25,
         opacity,
         transform: `translateY(${translateY}px)`,
+        display: "flex",
+        alignItems: "flex-end",
       }}
     >
       <div
         style={{
-          backgroundColor: "rgba(10, 10, 10, 0.86)",
+          width: "100%",
+          maxHeight: 216,
+          overflow: "hidden",
+          backgroundColor: "rgba(10, 10, 10, 0.9)",
           border: `1px solid ${COLORS.border}`,
           borderLeft: `6px solid ${COLORS.accent}`,
           borderRadius: 14,
-          padding: "22px 28px",
+          padding: "20px 26px",
           backdropFilter: "blur(8px)",
+          boxSizing: "border-box",
         }}
       >
         <div
           style={{
             fontFamily: FONTS.sans,
-            fontSize: 33,
-            lineHeight: 1.38,
+            fontSize: 30,
+            lineHeight: 1.35,
             fontWeight: 600,
             color: COLORS.ink,
             letterSpacing: "-0.01em",
+            display: "-webkit-box",
+            WebkitLineClamp: 3,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
           }}
         >
           {subtitle}
         </div>
         <div
           style={{
-            marginTop: 14,
+            marginTop: 12,
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             fontFamily: FONTS.mono,
-            fontSize: 18,
+            fontSize: 17,
             color: COLORS.muted,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
+            letterSpacing: "0.04em",
           }}
         >
-          <span>VIETNAM STREET CULTURE ARCHIVE</span>
-          <span style={{ color: COLORS.accent }}>{publicUrlDisplay}</span>
+          <span style={{ textTransform: "uppercase" }}>STREETDB.VN</span>
+          <span style={{ color: COLORS.accent, fontWeight: 700 }}>
+            {publicUrlDisplay}
+          </span>
         </div>
       </div>
     </div>
