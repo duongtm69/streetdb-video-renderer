@@ -1,0 +1,80 @@
+name: Render StreetDB Short Video 9:16
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "SocialVideoJob ID (CUID)"
+        required: true
+        type: string
+      target_type:
+        description: "StreetDB entity type (Person, Crew, Brand, Event, Work, Spot, Article)"
+        required: false
+        default: "Person"
+        type: string
+      slug:
+        description: "Public slug for run log visibility"
+        required: false
+        default: "short-video"
+        type: string
+      locale:
+        description: "Primary spoken language (vi or en)"
+        required: false
+        default: "vi"
+        type: string
+
+concurrency:
+  group: streetdb-render-video-${{ inputs.job_id }}
+  cancel-in-progress: false
+
+jobs:
+  render-short-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout public renderer
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install renderer dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Ensure Remotion Headless Chrome
+        run: npx remotion browser ensure
+
+      - name: Install Python gTTS fallback & FFmpeg
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pip
+          pip3 install --quiet --break-system-packages gTTS || pip3 install --quiet gTTS
+
+      - name: Render Short Video 9:16 & Upload to R2
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          INTERNAL_RENDER_TOKEN: ${{ secrets.INTERNAL_RENDER_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_CLOUD_TTS_API_KEY: ${{ secrets.GOOGLE_CLOUD_TTS_API_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+        run: node scripts/render-job.mjs
+
+      - name: Report failure callback if workflow aborted early
+        if: failure()
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          INTERNAL_RENDER_TOKEN: ${{ secrets.INTERNAL_RENDER_TOKEN }}
+        run: |
+          if [ -n "$API_BASE_URL" ] && [ -n "$INTERNAL_RENDER_TOKEN" ]; then
+            curl -fsS -X POST "$API_BASE_URL/api/webhooks/social-video/rendered" \
+              -H "Content-Type: application/json" \
+              -H "X-Render-Token: $INTERNAL_RENDER_TOKEN" \
+              -d "{\"jobId\":\"$JOB_ID\",\"ok\":false,\"errorMessage\":\"GitHub Actions workflow failed before completion\",\"githubRunId\":\"$GITHUB_RUN_ID\",\"githubRunUrl\":\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"}" || true
+          fi
